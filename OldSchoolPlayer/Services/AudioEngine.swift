@@ -127,8 +127,8 @@ final class AudioEngine {
     private func startProgressTimer() {
         stopProgressTimer()
         progressTimer = Timer.scheduledTimer(withTimeInterval: timerInterval, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
+            guard let self else { return }
+            MainActor.assumeIsolated {
                 self.currentTime = self.player?.currentTime ?? 0
                 self.player?.updateMeters()
                 self.audioLevel = self.player?.averagePower(forChannel: 0) ?? -160

@@ -53,6 +53,7 @@ final class PlayerViewModel {
     // MARK: - Dependencies
     let audioEngine: AudioEngine
     private let modelContext: ModelContext
+    private var cachedSettings: AppSettings?
 
     init(audioEngine: AudioEngine, modelContext: ModelContext) {
         self.audioEngine = audioEngine
@@ -283,25 +284,29 @@ final class PlayerViewModel {
 
     // MARK: - Persistence
 
-    private func loadSettings() {
+    private func getOrCreateSettings() -> AppSettings {
+        if let cached = cachedSettings { return cached }
         let descriptor = FetchDescriptor<AppSettings>()
-        if let settings = try? modelContext.fetch(descriptor).first {
-            audioEngine.volume = settings.volume
-            audioEngine.isMuted = settings.isMuted
-            isShuffleEnabled = settings.isShuffleEnabled
-            repeatMode = RepeatMode(rawValue: settings.repeatMode) ?? .none
+        if let existing = try? modelContext.fetch(descriptor).first {
+            cachedSettings = existing
+            return existing
         }
+        let settings = AppSettings()
+        modelContext.insert(settings)
+        cachedSettings = settings
+        return settings
+    }
+
+    private func loadSettings() {
+        let settings = getOrCreateSettings()
+        audioEngine.volume = settings.volume
+        audioEngine.isMuted = settings.isMuted
+        isShuffleEnabled = settings.isShuffleEnabled
+        repeatMode = RepeatMode(rawValue: settings.repeatMode) ?? .none
     }
 
     func saveSettings() {
-        let descriptor = FetchDescriptor<AppSettings>()
-        let settings: AppSettings
-        if let existing = try? modelContext.fetch(descriptor).first {
-            settings = existing
-        } else {
-            settings = AppSettings()
-            modelContext.insert(settings)
-        }
+        let settings = getOrCreateSettings()
         settings.volume = audioEngine.volume
         settings.isMuted = audioEngine.isMuted
         settings.isShuffleEnabled = isShuffleEnabled
@@ -310,23 +315,15 @@ final class PlayerViewModel {
     }
 
     private func saveLastPlayed() {
-        let descriptor = FetchDescriptor<AppSettings>()
-        let settings: AppSettings
-        if let existing = try? modelContext.fetch(descriptor).first {
-            settings = existing
-        } else {
-            settings = AppSettings()
-            modelContext.insert(settings)
-        }
+        let settings = getOrCreateSettings()
         settings.lastPlayedTrackPath = currentTrack?.filePath
         settings.lastPlaybackPosition = currentTime
         try? modelContext.save()
     }
 
     func restoreLastPlayed() {
-        let descriptor = FetchDescriptor<AppSettings>()
-        guard let settings = try? modelContext.fetch(descriptor).first,
-              let path = settings.lastPlayedTrackPath else { return }
+        let settings = getOrCreateSettings()
+        guard let path = settings.lastPlayedTrackPath else { return }
 
         let trackDescriptor = FetchDescriptor<Track>(
             predicate: #Predicate { $0.filePath == path }
