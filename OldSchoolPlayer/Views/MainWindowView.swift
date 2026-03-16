@@ -116,7 +116,7 @@ struct TitleBarView: View {
 
             Spacer()
 
-            Text("v1.5")
+            Text("v1.6")
                 .font(RetroTheme.smallFont)
                 .foregroundColor(RetroTheme.textSecondary)
                 .padding(.trailing, 8)
@@ -339,31 +339,154 @@ struct TransportControlsView: View {
     @Environment(PlayerViewModel.self) private var player
 
     var body: some View {
-        HStack(spacing: RetroTheme.controlSpacing) {
-            Spacer()
-
-            TransportButton(icon: "backward.end.fill", label: "PREV") {
-                player.previous()
+        HStack(spacing: 0) {
+            // Left group: PREV + STOP
+            HStack(spacing: RetroTheme.controlSpacing) {
+                TransportButton(icon: "backward.end.fill", label: "PREV") {
+                    player.previous()
+                }
+                TransportButton(icon: "stop.fill", label: "STOP") {
+                    player.stop()
+                }
             }
 
-            TransportButton(icon: "stop.fill", label: "STOP") {
-                player.stop()
-            }
+            Spacer(minLength: 6)
 
-            TransportButton(
-                icon: player.playbackState == .playing ? "pause.fill" : "play.fill",
-                label: player.playbackState == .playing ? "PAUSE" : "PLAY",
-                isHighlighted: player.playbackState == .playing
-            ) {
-                player.togglePlayPause()
-            }
+            // Center: Spectrum Visualizer
+            SpectrumVisualizerView()
+                .frame(maxWidth: .infinity)
+                .frame(height: 36)
 
-            TransportButton(icon: "forward.end.fill", label: "NEXT") {
-                player.next()
-            }
+            Spacer(minLength: 6)
 
-            Spacer()
+            // Right group: PLAY/PAUSE + NEXT
+            HStack(spacing: RetroTheme.controlSpacing) {
+                TransportButton(
+                    icon: player.playbackState == .playing ? "pause.fill" : "play.fill",
+                    label: player.playbackState == .playing ? "PAUSE" : "PLAY",
+                    isHighlighted: player.playbackState == .playing
+                ) {
+                    player.togglePlayPause()
+                }
+                TransportButton(icon: "forward.end.fill", label: "NEXT") {
+                    player.next()
+                }
+            }
         }
+    }
+}
+
+// MARK: - Spectrum Visualizer
+
+struct SpectrumVisualizerView: View {
+    @Environment(PlayerViewModel.self) private var player
+
+    private let barCount = 16
+    private let maxBarHeight: CGFloat = 30
+    @State private var barHeights: [CGFloat] = Array(repeating: 0, count: 16)
+    @State private var peakHeights: [CGFloat] = Array(repeating: 0, count: 16)
+
+    var body: some View {
+        GeometryReader { geo in
+            let barWidth = max(2, (geo.size.width - CGFloat(barCount - 1) * 2) / CGFloat(barCount))
+            let availableHeight = geo.size.height - 2 // leave 1px padding top/bottom
+
+            HStack(spacing: 2) {
+                ForEach(0..<barCount, id: \.self) { index in
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 0)
+
+                        // Peak indicator
+                        Rectangle()
+                            .fill(peakColor(for: peakHeights[index], maxHeight: availableHeight))
+                            .frame(width: barWidth, height: 2)
+                            .offset(y: -(peakHeights[index] - barHeights[index]))
+                            .opacity(peakHeights[index] > 1 ? 1 : 0)
+
+                        // Bar
+                        BarSegment(
+                            height: barHeights[index],
+                            maxHeight: availableHeight,
+                            width: barWidth
+                        )
+                    }
+                    .frame(width: barWidth, height: availableHeight)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .retroPanel(inset: true)
+        .onChange(of: player.audioLevel) { _, newLevel in
+            updateBars(level: newLevel)
+        }
+        .onChange(of: player.playbackState) { _, newState in
+            if newState == .stopped {
+                withAnimation(.easeOut(duration: 0.3)) {
+                    barHeights = Array(repeating: 0, count: barCount)
+                    peakHeights = Array(repeating: 0, count: barCount)
+                }
+            }
+        }
+    }
+
+    private func updateBars(level: Float) {
+        guard player.playbackState == .playing else { return }
+
+        // Normalize dB level: -160 (silence) to 0 (max) → 0.0 to 1.0
+        let normalized = CGFloat(max(0, min(1, (level + 50) / 50)))
+
+        withAnimation(.easeOut(duration: 0.08)) {
+            for i in 0..<barCount {
+                // Each bar gets a slightly different random factor for visual variety
+                let variation = CGFloat.random(in: 0.4...1.0)
+                let centerBias = 1.0 - abs(CGFloat(i) - CGFloat(barCount) / 2.0) / (CGFloat(barCount) / 2.0) * 0.3
+                let target = normalized * maxBarHeight * variation * centerBias
+                barHeights[i] = target
+            }
+        }
+
+        // Peak hold: peaks fall slowly
+        for i in 0..<barCount {
+            if barHeights[i] > peakHeights[i] {
+                peakHeights[i] = barHeights[i]
+            } else {
+                peakHeights[i] = max(0, peakHeights[i] - 0.5)
+            }
+        }
+    }
+
+    private func peakColor(for height: CGFloat, maxHeight: CGFloat) -> Color {
+        let fraction = height / max(maxHeight, 1)
+        if fraction > 0.85 { return RetroTheme.accentRed }
+        if fraction > 0.65 { return RetroTheme.accentAmber }
+        return RetroTheme.accentGreen
+    }
+}
+
+private struct BarSegment: View {
+    let height: CGFloat
+    let maxHeight: CGFloat
+    let width: CGFloat
+
+    var body: some View {
+        let fraction = height / max(maxHeight, 1)
+        Rectangle()
+            .fill(barGradient(fraction: fraction))
+            .frame(width: width, height: max(0, height))
+    }
+
+    private func barGradient(fraction: CGFloat) -> LinearGradient {
+        LinearGradient(
+            colors: [
+                RetroTheme.accentGreen,
+                fraction > 0.6 ? RetroTheme.accentAmber : RetroTheme.accentGreen,
+                fraction > 0.85 ? RetroTheme.accentRed : RetroTheme.accentAmber,
+            ],
+            startPoint: .bottom,
+            endPoint: .top
+        )
     }
 }
 
