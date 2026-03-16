@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UniformTypeIdentifiers
 
 @Model
 final class Track {
@@ -76,4 +77,11 @@ extension Track {
     static func isSupported(url: URL) -> Bool {
         supportedExtensions.contains(url.pathExtension.lowercased())
     }
+
+    static let supportedContentTypes: [UTType] = [
+        .mp3, .mpeg4Audio, .aiff, .wav,
+        UTType("public.flac") ?? .audio,
+        UTType("org.xiph.flac") ?? .audio,
+        .audio
+    ]
 }
