@@ -128,6 +128,27 @@ final class LibraryService {
         }
     }
 
+    @MainActor
+    func reapplyEncodingFix(context: ModelContext) {
+        let descriptor = FetchDescriptor<Track>()
+        guard let tracks = try? context.fetch(descriptor) else { return }
+        var fixedCount = 0
+        for track in tracks {
+            var changed = false
+            let fixedTitle = Self.fixEncodingIfNeeded(track.title)
+            if fixedTitle != track.title { track.title = fixedTitle; changed = true }
+            let fixedArtist = Self.fixEncodingIfNeeded(track.artist)
+            if fixedArtist != track.artist { track.artist = fixedArtist; changed = true }
+            let fixedAlbum = Self.fixEncodingIfNeeded(track.album)
+            if fixedAlbum != track.album { track.album = fixedAlbum; changed = true }
+            if changed { fixedCount += 1 }
+        }
+        if fixedCount > 0 {
+            try? context.save()
+            Logger.log("Re-applied encoding fix to \(fixedCount) tracks")
+        }
+    }
+
     // MARK: - File Discovery
 
     func discoverAudioFiles(in directory: URL) -> [URL] {
