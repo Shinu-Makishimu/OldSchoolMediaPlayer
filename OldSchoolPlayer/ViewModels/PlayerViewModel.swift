@@ -11,6 +11,7 @@ final class PlayerViewModel {
 
     var currentTime: TimeInterval { audioEngine.currentTime }
     var duration: TimeInterval { audioEngine.duration }
+    var audioLevel: Float { audioEngine.audioLevel }
     var progressFraction: Double {
         guard duration > 0 else { return 0 }
         return currentTime / duration

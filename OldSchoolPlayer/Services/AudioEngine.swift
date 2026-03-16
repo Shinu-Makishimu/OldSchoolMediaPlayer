@@ -14,6 +14,7 @@ final class AudioEngine {
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
     private(set) var currentTrackPath: String?
+    private(set) var audioLevel: Float = -160  // dB, -160 = silence
 
     var volume: Float = 0.7 {
         didSet {
@@ -41,6 +42,7 @@ final class AudioEngine {
             guard let self else { return }
             self.playbackState = .stopped
             self.currentTime = 0
+            self.audioLevel = -160
             self.stopProgressTimer()
             self.onTrackFinished?()
         }
@@ -59,6 +61,7 @@ final class AudioEngine {
         do {
             player = try AVAudioPlayer(contentsOf: url)
             player?.volume = isMuted ? 0 : volume
+            player?.isMeteringEnabled = true
             player?.prepareToPlay()
             player?.delegate = delegateProxy
             duration = player?.duration ?? 0
@@ -93,6 +96,7 @@ final class AudioEngine {
         player?.currentTime = 0
         playbackState = .stopped
         currentTime = 0
+        audioLevel = -160
         stopProgressTimer()
     }
 
@@ -126,6 +130,8 @@ final class AudioEngine {
             Task { @MainActor in
                 guard let self else { return }
                 self.currentTime = self.player?.currentTime ?? 0
+                self.player?.updateMeters()
+                self.audioLevel = self.player?.averagePower(forChannel: 0) ?? -160
             }
         }
     }
