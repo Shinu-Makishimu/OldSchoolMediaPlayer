@@ -1,0 +1,301 @@
+import Foundation
+import SwiftData
+import AVFoundation
+
+@Observable @MainActor
+final class PlayerViewModel {
+    // MARK: - Public State
+    private(set) var currentTrack: Track?
+    private(set) var playbackState: PlaybackState = .stopped
+
+    var currentTime: TimeInterval { audioEngine.currentTime }
+    var duration: TimeInterval { audioEngine.duration }
+    var progressFraction: Double {
+        guard duration > 0 else { return 0 }
+        return currentTime / duration
+    }
+
+    var volume: Float {
+        get { audioEngine.volume }
+        set { audioEngine.volume = newValue; saveSettings() }
+    }
+
+    var isMuted: Bool {
+        get { audioEngine.isMuted }
+        set { audioEngine.isMuted = newValue; saveSettings() }
+    }
+
+    var isShuffleEnabled: Bool = false {
+        didSet {
+            if isShuffleEnabled {
+                reshuffleQueue()
+            }
+            saveSettings()
+        }
+    }
+
+    var repeatMode: RepeatMode = .none {
+        didSet { saveSettings() }
+    }
+
+    // MARK: - Queue
+    private(set) var queue: [Track] = []
+    private(set) var shuffledQueue: [Track] = []
+    private(set) var currentIndex: Int = -1
+    private(set) var playbackHistory: [Track] = []
+
+    private var effectiveQueue: [Track] {
+        isShuffleEnabled ? shuffledQueue : queue
+    }
+
+    // MARK: - Dependencies
+    let audioEngine: AudioEngine
+    private let modelContext: ModelContext
+
+    init(audioEngine: AudioEngine, modelContext: ModelContext) {
+        self.audioEngine = audioEngine
+        self.modelContext = modelContext
+
+        audioEngine.onTrackFinished = { [weak self] in
+            self?.handleTrackFinished()
+        }
+
+        loadSettings()
+    }
+
+    // MARK: - Queue Management
+
+    func setQueue(tracks: [Track], startingAt index: Int = 0) {
+        queue = tracks
+        if isShuffleEnabled {
+            reshuffleQueue(startingWith: index < tracks.count ? tracks[index] : nil)
+            currentIndex = 0
+        } else {
+            currentIndex = index
+        }
+
+        if !effectiveQueue.isEmpty && currentIndex < effectiveQueue.count {
+            playTrack(effectiveQueue[currentIndex])
+        }
+    }
+
+    func playTrack(_ track: Track) {
+        guard track.fileExists else {
+            Logger.log("Track file missing: \(track.filePath)", level: .warning)
+            return
+        }
+        currentTrack = track
+        audioEngine.loadAndPlay(url: track.fileURL)
+        playbackState = .playing
+        playbackHistory.append(track)
+        saveLastPlayed()
+    }
+
+    // MARK: - Playback Controls
+
+    func play() {
+        if playbackState == .paused {
+            audioEngine.play()
+            playbackState = .playing
+        } else if playbackState == .stopped, let track = currentTrack {
+            playTrack(track)
+        }
+    }
+
+    func pause() {
+        audioEngine.pause()
+        playbackState = .paused
+    }
+
+    func togglePlayPause() {
+        switch playbackState {
+        case .playing: pause()
+        case .paused: play()
+        case .stopped:
+            if let track = currentTrack {
+                playTrack(track)
+            }
+        }
+    }
+
+    func stop() {
+        audioEngine.stop()
+        playbackState = .stopped
+    }
+
+    func next() {
+        guard !effectiveQueue.isEmpty else { return }
+
+        switch repeatMode {
+        case .one:
+            if let track = currentTrack {
+                playTrack(track)
+            }
+            return
+        case .all:
+            currentIndex = (currentIndex + 1) % effectiveQueue.count
+        case .none:
+            currentIndex += 1
+            if currentIndex >= effectiveQueue.count {
+                stop()
+                currentIndex = effectiveQueue.count - 1
+                return
+            }
+        }
+
+        if currentIndex < effectiveQueue.count {
+            playTrack(effectiveQueue[currentIndex])
+        }
+    }
+
+    func previous() {
+        // If we're more than 3 seconds in, restart current track
+        if currentTime > 3 {
+            seek(to: 0)
+            return
+        }
+
+        guard !effectiveQueue.isEmpty else { return }
+
+        if currentIndex > 0 {
+            currentIndex -= 1
+        } else if repeatMode == .all {
+            currentIndex = effectiveQueue.count - 1
+        } else {
+            seek(to: 0)
+            return
+        }
+
+        if currentIndex < effectiveQueue.count {
+            playTrack(effectiveQueue[currentIndex])
+        }
+    }
+
+    func seek(to time: TimeInterval) {
+        audioEngine.seek(to: time)
+    }
+
+    func seek(fraction: Double) {
+        audioEngine.seek(fraction: fraction)
+    }
+
+    func toggleShuffle() {
+        isShuffleEnabled.toggle()
+    }
+
+    func cycleRepeatMode() {
+        repeatMode = repeatMode.next()
+    }
+
+    func toggleMute() {
+        isMuted.toggle()
+    }
+
+    // MARK: - Shuffle
+
+    private func reshuffleQueue(startingWith track: Track? = nil) {
+        var shuffled = queue.shuffled()
+        if let track, let idx = shuffled.firstIndex(where: { $0.filePath == track.filePath }) {
+            shuffled.remove(at: idx)
+            shuffled.insert(track, at: 0)
+        }
+        shuffledQueue = shuffled
+    }
+
+    // MARK: - Track Finished
+
+    private func handleTrackFinished() {
+        switch repeatMode {
+        case .one:
+            if let track = currentTrack {
+                playTrack(track)
+            }
+        case .all:
+            currentIndex = (currentIndex + 1) % effectiveQueue.count
+            if currentIndex < effectiveQueue.count {
+                playTrack(effectiveQueue[currentIndex])
+            }
+        case .none:
+            currentIndex += 1
+            if currentIndex < effectiveQueue.count {
+                playTrack(effectiveQueue[currentIndex])
+            } else {
+                playbackState = .stopped
+                currentTrack = nil
+            }
+        }
+    }
+
+    // MARK: - Persistence
+
+    private func loadSettings() {
+        let descriptor = FetchDescriptor<AppSettings>()
+        if let settings = try? modelContext.fetch(descriptor).first {
+            audioEngine.volume = settings.volume
+            audioEngine.isMuted = settings.isMuted
+            isShuffleEnabled = settings.isShuffleEnabled
+            repeatMode = RepeatMode(rawValue: settings.repeatMode) ?? .none
+        }
+    }
+
+    func saveSettings() {
+        let descriptor = FetchDescriptor<AppSettings>()
+        let settings: AppSettings
+        if let existing = try? modelContext.fetch(descriptor).first {
+            settings = existing
+        } else {
+            settings = AppSettings()
+            modelContext.insert(settings)
+        }
+        settings.volume = audioEngine.volume
+        settings.isMuted = audioEngine.isMuted
+        settings.isShuffleEnabled = isShuffleEnabled
+        settings.repeatMode = repeatMode.rawValue
+        try? modelContext.save()
+    }
+
+    private func saveLastPlayed() {
+        let descriptor = FetchDescriptor<AppSettings>()
+        let settings: AppSettings
+        if let existing = try? modelContext.fetch(descriptor).first {
+            settings = existing
+        } else {
+            settings = AppSettings()
+            modelContext.insert(settings)
+        }
+        settings.lastPlayedTrackPath = currentTrack?.filePath
+        settings.lastPlaybackPosition = currentTime
+        try? modelContext.save()
+    }
+
+    func restoreLastPlayed() {
+        let descriptor = FetchDescriptor<AppSettings>()
+        guard let settings = try? modelContext.fetch(descriptor).first,
+              let path = settings.lastPlayedTrackPath else { return }
+
+        let trackDescriptor = FetchDescriptor<Track>(
+            predicate: #Predicate { $0.filePath == path }
+        )
+        if let track = try? modelContext.fetch(trackDescriptor).first {
+            currentTrack = track
+            // Don't auto-play, just load the reference
+        }
+    }
+
+    // MARK: - Formatted Time
+
+    var formattedCurrentTime: String {
+        formatTime(currentTime)
+    }
+
+    var formattedDuration: String {
+        formatTime(duration)
+    }
+
+    private func formatTime(_ time: TimeInterval) -> String {
+        guard time.isFinite && time >= 0 else { return "0:00" }
+        let minutes = Int(time) / 60
+        let seconds = Int(time) % 60
+        return String(format: "%d:%02d", minutes, seconds)
+    }
+}

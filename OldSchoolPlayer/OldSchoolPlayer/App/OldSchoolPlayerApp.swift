@@ -1,0 +1,79 @@
+import SwiftUI
+import SwiftData
+
+@main
+struct OldSchoolPlayerApp: App {
+    static let isTesting = NSClassFromString("XCTestCase") != nil
+
+    let container: ModelContainer
+    @State private var audioEngine: AudioEngine
+    @State private var libraryService: LibraryService
+    @State private var playerViewModel: PlayerViewModel
+    @State private var libraryViewModel: LibraryViewModel
+
+    init() {
+        let schema = Schema([
+            Track.self,
+            MusicFolder.self,
+            AppSettings.self
+        ])
+
+        let isMemoryOnly = Self.isTesting
+        let modelConfiguration = ModelConfiguration(
+            "OldSchoolPlayer",
+            schema: schema,
+            isStoredInMemoryOnly: isMemoryOnly
+        )
+        do {
+            container = try ModelContainer(
+                for: schema,
+                configurations: [modelConfiguration]
+            )
+        } catch {
+            fatalError("Failed to create ModelContainer: \(error)")
+        }
+
+        let engine = AudioEngine()
+        let library = LibraryService(modelContainer: container)
+        let playerVM = PlayerViewModel(audioEngine: engine, modelContext: container.mainContext)
+        let libraryVM = LibraryViewModel(
+            libraryService: library,
+            playerViewModel: playerVM,
+            modelContext: container.mainContext
+        )
+
+        _audioEngine = State(initialValue: engine)
+        _libraryService = State(initialValue: library)
+        _playerViewModel = State(initialValue: playerVM)
+        _libraryViewModel = State(initialValue: libraryVM)
+    }
+
+    var body: some Scene {
+        Window("OldSchool Player", id: "main") {
+            Group {
+                if Self.isTesting {
+                    Color.clear.frame(width: 0, height: 0)
+                } else {
+                    MainWindowView()
+                        .environment(playerViewModel)
+                        .environment(libraryViewModel)
+                        .modelContainer(container)
+                }
+            }
+        }
+        .defaultSize(width: Self.isTesting ? 1 : 480, height: Self.isTesting ? 1 : 640)
+        .windowResizability(.contentSize)
+
+        Settings {
+            Group {
+                if Self.isTesting {
+                    EmptyView()
+                } else {
+                    SettingsView()
+                        .environment(libraryViewModel)
+                        .modelContainer(container)
+                }
+            }
+        }
+    }
+}
