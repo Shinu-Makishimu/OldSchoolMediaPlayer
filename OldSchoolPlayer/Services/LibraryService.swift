@@ -225,38 +225,32 @@ final class LibraryService {
             for format in formats {
                 let items = try await asset.loadMetadata(for: format)
                 for item in items {
-                    guard let key = item.commonKey?.rawValue else { continue }
-                    switch key {
-                    case "title":
-                        if let val = try? await item.load(.stringValue) {
-                            metadata.title = Self.fixEncodingIfNeeded(val)
-                        }
-                    case "artist":
-                        if let val = try? await item.load(.stringValue) {
-                            metadata.artist = Self.fixEncodingIfNeeded(val)
-                        }
-                    case "albumName":
-                        if let val = try? await item.load(.stringValue) {
-                            metadata.album = Self.fixEncodingIfNeeded(val)
-                        }
-                    case "type":
-                        // Track number sometimes stored here
-                        break
-                    default:
-                        break
-                    }
-                }
-
-                // Try ID3-specific track number
-                let allItems = try await asset.loadMetadata(for: format)
-                for item in allItems {
-                    if let identifier = item.identifier {
-                        if identifier == .id3MetadataTrackNumber ||
-                            identifier == .iTunesMetadataTrackNumber {
-                            if let val = try? await item.load(.stringValue),
-                               let num = Int(val.components(separatedBy: "/").first ?? "") {
-                                metadata.trackNumber = num
+                    // Check common keys (title, artist, album)
+                    if let key = item.commonKey?.rawValue {
+                        switch key {
+                        case "title":
+                            if let val = try? await item.load(.stringValue) {
+                                metadata.title = Self.fixEncodingIfNeeded(val)
                             }
+                        case "artist":
+                            if let val = try? await item.load(.stringValue) {
+                                metadata.artist = Self.fixEncodingIfNeeded(val)
+                            }
+                        case "albumName":
+                            if let val = try? await item.load(.stringValue) {
+                                metadata.album = Self.fixEncodingIfNeeded(val)
+                            }
+                        default:
+                            break
+                        }
+                    }
+                    // Check ID3/iTunes-specific track number in the same pass
+                    if let identifier = item.identifier,
+                       identifier == .id3MetadataTrackNumber ||
+                        identifier == .iTunesMetadataTrackNumber {
+                        if let val = try? await item.load(.stringValue),
+                           let num = Int(val.components(separatedBy: "/").first ?? "") {
+                            metadata.trackNumber = num
                         }
                     }
                 }

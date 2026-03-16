@@ -116,7 +116,7 @@ struct TitleBarView: View {
 
             Spacer()
 
-            Text("v1.6")
+            Text("v1.7")
                 .font(RetroTheme.smallFont)
                 .foregroundColor(RetroTheme.textSecondary)
                 .padding(.trailing, 8)
@@ -381,36 +381,34 @@ struct TransportControlsView: View {
 struct SpectrumVisualizerView: View {
     @Environment(PlayerViewModel.self) private var player
 
-    private let barCount = 16
-    private let maxBarHeight: CGFloat = 30
-    @State private var barHeights: [CGFloat] = Array(repeating: 0, count: 16)
-    @State private var peakHeights: [CGFloat] = Array(repeating: 0, count: 16)
+    private static let barCount = 16
+    private static let maxBarHeight: CGFloat = 30
+    // Pre-computed center biases — avoids recalculating every 100ms
+    private static let centerBiases: [CGFloat] = {
+        let count = CGFloat(barCount)
+        let half = count / 2.0
+        return (0..<barCount).map { i in
+            let offset = abs(CGFloat(i) - half) / half
+            return 1.0 - offset * 0.3
+        }
+    }()
+
+    @State private var barHeights: [CGFloat] = Array(repeating: 0, count: barCount)
+    @State private var peakHeights: [CGFloat] = Array(repeating: 0, count: barCount)
 
     var body: some View {
         GeometryReader { geo in
-            let barWidth = max(2, (geo.size.width - CGFloat(barCount - 1) * 2) / CGFloat(barCount))
-            let availableHeight = geo.size.height - 2 // leave 1px padding top/bottom
+            let barWidth = max(2, (geo.size.width - CGFloat(Self.barCount - 1) * 2) / CGFloat(Self.barCount))
+            let availableHeight = geo.size.height - 2
 
             HStack(spacing: 2) {
-                ForEach(0..<barCount, id: \.self) { index in
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-
-                        // Peak indicator
-                        Rectangle()
-                            .fill(peakColor(for: peakHeights[index], maxHeight: availableHeight))
-                            .frame(width: barWidth, height: 2)
-                            .offset(y: -(peakHeights[index] - barHeights[index]))
-                            .opacity(peakHeights[index] > 1 ? 1 : 0)
-
-                        // Bar
-                        BarSegment(
-                            height: barHeights[index],
-                            maxHeight: availableHeight,
-                            width: barWidth
-                        )
-                    }
-                    .frame(width: barWidth, height: availableHeight)
+                ForEach(0..<Self.barCount, id: \.self) { index in
+                    SpectrumBar(
+                        barHeight: barHeights[index],
+                        peakHeight: peakHeights[index],
+                        availableHeight: availableHeight,
+                        barWidth: barWidth
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -424,8 +422,8 @@ struct SpectrumVisualizerView: View {
         .onChange(of: player.playbackState) { _, newState in
             if newState == .stopped {
                 withAnimation(.easeOut(duration: 0.3)) {
-                    barHeights = Array(repeating: 0, count: barCount)
-                    peakHeights = Array(repeating: 0, count: barCount)
+                    barHeights = Array(repeating: 0, count: Self.barCount)
+                    peakHeights = Array(repeating: 0, count: Self.barCount)
                 }
             }
         }
@@ -434,56 +432,75 @@ struct SpectrumVisualizerView: View {
     private func updateBars(level: Float) {
         guard player.playbackState == .playing else { return }
 
-        // Normalize dB level: -160 (silence) to 0 (max) → 0.0 to 1.0
         let normalized = CGFloat(max(0, min(1, (level + 50) / 50)))
 
-        withAnimation(.easeOut(duration: 0.08)) {
-            for i in 0..<barCount {
-                // Each bar gets a slightly different random factor for visual variety
-                let variation = CGFloat.random(in: 0.4...1.0)
-                let centerBias = 1.0 - abs(CGFloat(i) - CGFloat(barCount) / 2.0) / (CGFloat(barCount) / 2.0) * 0.3
-                let target = normalized * maxBarHeight * variation * centerBias
-                barHeights[i] = target
+        // Compute new bar and peak heights in local arrays, then assign once
+        var newBars = barHeights
+        var newPeaks = peakHeights
+        for i in 0..<Self.barCount {
+            let variation = CGFloat.random(in: 0.4...1.0)
+            let target = normalized * Self.maxBarHeight * variation * Self.centerBiases[i]
+            newBars[i] = target
+            // Peak hold: update peaks in the same pass
+            if target > newPeaks[i] {
+                newPeaks[i] = target
+            } else {
+                newPeaks[i] = max(0, newPeaks[i] - 0.5)
             }
         }
-
-        // Peak hold: peaks fall slowly
-        for i in 0..<barCount {
-            if barHeights[i] > peakHeights[i] {
-                peakHeights[i] = barHeights[i]
-            } else {
-                peakHeights[i] = max(0, peakHeights[i] - 0.5)
-            }
+        withAnimation(.easeOut(duration: 0.08)) {
+            barHeights = newBars
+            peakHeights = newPeaks
         }
     }
+}
 
-    private func peakColor(for height: CGFloat, maxHeight: CGFloat) -> Color {
-        let fraction = height / max(maxHeight, 1)
+/// Individual bar — extracted as Equatable struct so SwiftUI can skip
+/// re-rendering bars whose values haven't changed.
+private struct SpectrumBar: View, Equatable {
+    let barHeight: CGFloat
+    let peakHeight: CGFloat
+    let availableHeight: CGFloat
+    let barWidth: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            peakIndicator
+            barRectangle
+        }
+        .frame(width: barWidth, height: availableHeight)
+    }
+
+    private var peakIndicator: some View {
+        let peakOffset = -(peakHeight - barHeight)
+        let visible = peakHeight > 1
+        return Rectangle()
+            .fill(peakColor)
+            .frame(width: barWidth, height: 2)
+            .offset(y: peakOffset)
+            .opacity(visible ? 1 : 0)
+    }
+
+    private var barRectangle: some View {
+        Rectangle()
+            .fill(barGradient)
+            .frame(width: barWidth, height: max(0, barHeight))
+    }
+
+    private var peakColor: Color {
+        let fraction = peakHeight / max(availableHeight, 1)
         if fraction > 0.85 { return RetroTheme.accentRed }
         if fraction > 0.65 { return RetroTheme.accentAmber }
         return RetroTheme.accentGreen
     }
-}
 
-private struct BarSegment: View {
-    let height: CGFloat
-    let maxHeight: CGFloat
-    let width: CGFloat
-
-    var body: some View {
-        let fraction = height / max(maxHeight, 1)
-        Rectangle()
-            .fill(barGradient(fraction: fraction))
-            .frame(width: width, height: max(0, height))
-    }
-
-    private func barGradient(fraction: CGFloat) -> LinearGradient {
-        LinearGradient(
-            colors: [
-                RetroTheme.accentGreen,
-                fraction > 0.6 ? RetroTheme.accentAmber : RetroTheme.accentGreen,
-                fraction > 0.85 ? RetroTheme.accentRed : RetroTheme.accentAmber,
-            ],
+    private var barGradient: LinearGradient {
+        let fraction = barHeight / max(availableHeight, 1)
+        let midColor = fraction > 0.6 ? RetroTheme.accentAmber : RetroTheme.accentGreen
+        let topColor = fraction > 0.85 ? RetroTheme.accentRed : RetroTheme.accentAmber
+        return LinearGradient(
+            colors: [RetroTheme.accentGreen, midColor, topColor],
             startPoint: .bottom,
             endPoint: .top
         )

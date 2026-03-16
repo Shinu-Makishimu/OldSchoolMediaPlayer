@@ -28,6 +28,7 @@ final class LibraryViewModel {
     private let modelContext: ModelContext
 
     private var allTracks: [Track] = []
+    private var cachedSettings: AppSettings?
 
     init(libraryService: LibraryService, playerViewModel: PlayerViewModel, modelContext: ModelContext) {
         self.libraryService = libraryService
@@ -180,12 +181,12 @@ final class LibraryViewModel {
         if searchText.isEmpty {
             filteredTracks = allTracks
         } else {
-            let query = searchText.lowercased()
+            let query = searchText
             filteredTracks = allTracks.filter { track in
-                track.displayTitle.lowercased().contains(query) ||
-                track.displayArtist.lowercased().contains(query) ||
-                track.displayAlbum.lowercased().contains(query) ||
-                track.fileName.lowercased().contains(query)
+                track.displayTitle.localizedCaseInsensitiveContains(query) ||
+                track.displayArtist.localizedCaseInsensitiveContains(query) ||
+                track.displayAlbum.localizedCaseInsensitiveContains(query) ||
+                track.fileName.localizedCaseInsensitiveContains(query)
             }
         }
         applySort()
@@ -283,23 +284,27 @@ final class LibraryViewModel {
 
     // MARK: - Settings Persistence
 
-    private func loadSettings() {
+    private func getOrCreateSettings() -> AppSettings {
+        if let cached = cachedSettings { return cached }
         let descriptor = FetchDescriptor<AppSettings>()
-        if let settings = try? modelContext.fetch(descriptor).first {
-            sortField = SortField(rawValue: settings.sortField) ?? .title
-            sortAscending = settings.sortAscending
+        if let existing = try? modelContext.fetch(descriptor).first {
+            cachedSettings = existing
+            return existing
         }
+        let settings = AppSettings()
+        modelContext.insert(settings)
+        cachedSettings = settings
+        return settings
+    }
+
+    private func loadSettings() {
+        let settings = getOrCreateSettings()
+        sortField = SortField(rawValue: settings.sortField) ?? .title
+        sortAscending = settings.sortAscending
     }
 
     private func saveSettings() {
-        let descriptor = FetchDescriptor<AppSettings>()
-        let settings: AppSettings
-        if let existing = try? modelContext.fetch(descriptor).first {
-            settings = existing
-        } else {
-            settings = AppSettings()
-            modelContext.insert(settings)
-        }
+        let settings = getOrCreateSettings()
         settings.sortField = sortField.rawValue
         settings.sortAscending = sortAscending
         try? modelContext.save()
