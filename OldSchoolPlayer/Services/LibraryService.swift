@@ -317,7 +317,7 @@ final class LibraryService {
         // If a significant portion of the string is high-byte Latin-1, it's likely mis-decoded
         guard totalCount > 0 else { return false }
         let ratio = Double(highByteCount) / Double(totalCount)
-        return highByteCount >= 2 && ratio > 0.3
+        return highByteCount >= 2 && ratio >= 0.25
     }
 }
 

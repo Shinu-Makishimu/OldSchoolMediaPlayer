@@ -59,11 +59,21 @@ final class EncodingFixTests: XCTestCase {
         // "Café résumé" has only a few high bytes and they don't form valid Cyrillic words.
         let french = "Café"
         let result = LibraryService.fixEncodingIfNeeded(french)
-        // "Café" has only 1 high byte out of 4 chars (25%) — below 30% threshold
+        // "Café" has only 1 high byte out of 4 chars (25%) — below threshold,
+        // and even if threshold were met, re-decoded result wouldn't look Cyrillic
         XCTAssertEqual(result, "Café")
     }
 
     // MARK: - Edge cases
+
+    func testCyrillicMixedWithLongLatinSuffix() {
+        // "Дисс РЕ (Feat. Bugz)" in CP1251 bytes misread as Latin-1
+        // Only 6 of 20 characters are high-byte (ratio = 0.30)
+        // This tests the boundary where the old > 0.3 threshold would miss it
+        let mojibake = "\u{00C4}\u{00E8}\u{00F1}\u{00F1} \u{00D0}\u{00C5} (Feat. Bugz)"
+        let fixed = LibraryService.fixEncodingIfNeeded(mojibake)
+        XCTAssertEqual(fixed, "Дисс РЕ (Feat. Bugz)")
+    }
 
     func testShortCyrillicString() {
         // "АК" in CP1251 misread as Latin-1 → "\u{00C0}\u{00CA}"
