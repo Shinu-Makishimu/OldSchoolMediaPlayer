@@ -182,11 +182,20 @@ final class LibraryViewModel {
 
     func removeSelectedTracks() {
         guard !selectedTrackPaths.isEmpty else { return }
-        filteredTracks.removeAll { selectedTrackPaths.contains($0.filePath) }
-        playerViewModel.removeTracks(filePaths: selectedTrackPaths)
-        let count = selectedTrackPaths.count
+        let pathsToRemove = selectedTrackPaths
+        // Delete from SwiftData
+        let tracksToDelete = allTracks.filter { pathsToRemove.contains($0.filePath) }
+        for track in tracksToDelete {
+            modelContext.delete(track)
+        }
+        try? modelContext.save()
+        // Update in-memory arrays
+        allTracks.removeAll { pathsToRemove.contains($0.filePath) }
+        filteredTracks.removeAll { pathsToRemove.contains($0.filePath) }
+        playerViewModel.removeTracks(filePaths: pathsToRemove)
+        let count = pathsToRemove.count
         selectedTrackPaths.removeAll()
-        Logger.log("Removed \(count) tracks from view and queue")
+        Logger.log("Removed \(count) tracks from library and queue")
     }
 
     func moveTracks(fromOffsets source: IndexSet, toOffset destination: Int) {
