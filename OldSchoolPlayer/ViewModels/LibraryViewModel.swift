@@ -20,6 +20,7 @@ final class LibraryViewModel {
     var scanProgress: String { libraryService.scanProgress }
 
     private(set) var filteredTracks: [Track] = []
+    var selectedTrackPaths: Set<String> = []
 
     // MARK: - Dependencies
     private let libraryService: LibraryService
@@ -130,6 +131,7 @@ final class LibraryViewModel {
     }
 
     private func applySort() {
+        guard sortField != .custom else { return }
         filteredTracks.sort { a, b in
             let result: ComparisonResult
             switch sortField {
@@ -143,6 +145,8 @@ final class LibraryViewModel {
                 result = a.duration < b.duration ? .orderedAscending : (a.duration > b.duration ? .orderedDescending : .orderedSame)
             case .trackNumber:
                 result = a.trackNumber < b.trackNumber ? .orderedAscending : (a.trackNumber > b.trackNumber ? .orderedDescending : .orderedSame)
+            case .custom:
+                result = .orderedSame
             }
             return sortAscending ? result == .orderedAscending : result == .orderedDescending
         }
@@ -163,6 +167,31 @@ final class LibraryViewModel {
             }
         }
         applySort()
+    }
+
+    // MARK: - Selection & Removal
+
+    func selectAll() {
+        selectedTrackPaths = Set(filteredTracks.map(\.filePath))
+    }
+
+    func clearSelection() {
+        selectedTrackPaths.removeAll()
+    }
+
+    func removeSelectedTracks() {
+        guard !selectedTrackPaths.isEmpty else { return }
+        filteredTracks.removeAll { selectedTrackPaths.contains($0.filePath) }
+        playerViewModel.removeTracks(filePaths: selectedTrackPaths)
+        let count = selectedTrackPaths.count
+        selectedTrackPaths.removeAll()
+        Logger.log("Removed \(count) tracks from view and queue")
+    }
+
+    func moveTracks(fromOffsets source: IndexSet, toOffset destination: Int) {
+        filteredTracks.move(fromOffsets: source, toOffset: destination)
+        sortField = .custom
+        playerViewModel.reorderQueue(to: filteredTracks)
     }
 
     // MARK: - Playback
