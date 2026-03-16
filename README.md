@@ -9,13 +9,20 @@ mp3, m4a, aac, wav, aiff, aif, flac, alac, caf
 ## Features
 
 - **Local music playback** via AVFoundation (`AVAudioPlayer`)
-- **Library management**: add/remove folders, recursive scanning, automatic metadata extraction
+- **Library management**: add/remove folders and files, recursive scanning, automatic metadata extraction
+- **Drag-and-drop**: drop files or folders (including nested) directly into the player window
 - **Full transport controls**: play, pause, stop, next, previous, seek, volume, mute
+- **Audio spectrum visualizer**: 16-bar animated equalizer reacting to real audio levels, XP Media Player style, with green-to-amber-to-red gradient and peak hold indicators
 - **Shuffle & repeat**: off / repeat all / repeat one, with queue reshuffling
-- **Sortable track list**: sort by title, artist, album, duration, or track number (ascending/descending)
+- **Sortable track list**: sort by title, artist, album, duration, or track number (ascending/descending), plus custom order via drag reorder
 - **Search filtering**: filter tracks by title, artist, album, or filename
+- **Multi-selection**: select multiple tracks (Cmd+A, click), remove or reorder in bulk
+- **Context menu**: right-click tracks to Play, Remove from Playlist, or Show in Finder
+- **Cyrillic encoding fix**: automatic detection and repair of mojibake in ID3 tags from old Russian MP3 files (CP1251/KOI8-R)
+- **Custom title bar**: native macOS traffic lights replaced with retro-styled close/minimize/zoom buttons integrated into the header
 - **Retro dark UI**: Winamp-inspired color palette with green accents, compact layout, monospaced fonts
 - **Persistence**: SwiftData stores library, settings, and last playback state across launches
+- **CI/CD**: GitHub Actions release workflow — push a `v*` tag to build and publish `.zip`, `.dmg`, and `.app.tar.gz` artifacts
 
 ## Architecture
 
@@ -28,14 +35,14 @@ OldSchoolPlayer/
 │   ├── MusicFolder.swift              # @Model – library folder reference
 │   └── AppSettings.swift              # @Model – persisted settings, enums
 ├── Services/
-│   ├── AudioEngine.swift              # AVAudioPlayer wrapper, playback engine
-│   └── LibraryService.swift           # Folder scanning, metadata extraction
+│   ├── AudioEngine.swift              # AVAudioPlayer wrapper, playback engine, audio metering
+│   └── LibraryService.swift           # Folder scanning, metadata extraction, encoding fix
 ├── ViewModels/
 │   ├── PlayerViewModel.swift          # Playback queue, shuffle, repeat logic
-│   └── LibraryViewModel.swift         # Library CRUD, search, sort, settings
+│   └── LibraryViewModel.swift         # Library CRUD, search, sort, drag-and-drop, selection
 ├── Views/
-│   ├── MainWindowView.swift           # Player display, transport controls, status bar
-│   ├── TrackListView.swift            # Sortable/filterable track list
+│   ├── MainWindowView.swift           # Custom title bar, player display, transport controls, spectrum visualizer, status bar
+│   ├── TrackListView.swift            # Sortable/filterable/selectable track list with context menu
 │   ├── SettingsView.swift             # Folder management preferences
 │   └── RetroTheme.swift               # Colors, fonts, custom slider, button styles
 └── Utilities/
@@ -63,7 +70,6 @@ OldSchoolPlayer/
 brew install xcodegen
 
 # Generate the Xcode project
-cd OldSchoolPlayer
 xcodegen generate
 
 # Build from command line
@@ -74,35 +80,63 @@ xcodebuild build -project OldSchoolPlayer.xcodeproj \
 
 ### Using Xcode IDE
 
-1. Run `xcodegen generate` in the `OldSchoolPlayer/` directory
+1. Run `xcodegen generate` in the project root
 2. Open `OldSchoolPlayer.xcodeproj`
 3. Select the "OldSchoolPlayer" scheme
 4. Build & Run (Cmd+R)
 
+### Install as standalone app
+
+```bash
+xcodegen generate
+xcodebuild -project OldSchoolPlayer.xcodeproj \
+  -scheme OldSchoolPlayer \
+  -configuration Release \
+  -derivedDataPath build build \
+  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+cp -R build/Build/Products/Release/OldSchoolPlayer.app /Applications/
+```
+
+## Release
+
+Releases are automated via GitHub Actions. To create a new release:
+
+```bash
+git tag v1.6.0
+git push origin v1.6.0
+```
+
+The workflow builds a Release configuration, then packages and uploads three artifacts to the GitHub Release page:
+- `OldSchoolPlayer-macOS.zip` — zipped .app bundle
+- `OldSchoolPlayer-macOS.dmg` — disk image with drag-to-Applications
+- `OldSchoolPlayer.app.tar.gz` — standalone .app archive
+
 ## Run Tests
 
 ```bash
-cd OldSchoolPlayer
-
 xcodebuild test -project OldSchoolPlayer.xcodeproj \
   -scheme OldSchoolPlayer \
   -destination 'platform=macOS' \
   -only-testing:OldSchoolPlayerTests
 ```
 
-The test suite includes 60 tests across 9 test classes:
+The test suite includes 90 tests across 13 test classes:
 
 | Test Class | Tests | Coverage |
 |---|---|---|
 | SortingTests | 15 | Display fallbacks, formatting, supported formats, sort order |
-| RepeatModeTests | 6 | Mode cycling, labels, system images |
-| ShuffleTests | 5 | Shuffle correctness, element preservation, edge cases |
+| EncodingFixTests | 12 | Cyrillic mojibake detection and repair, edge cases |
 | FilteringTests | 9 | Search by title/artist/album/filename, case insensitivity |
-| AudioEngineTests | 7 | Initial state, volume, mute, invalid file handling |
-| QueueNavigationTests | 7 | Queue traversal, bounds, repeat-all wrapping |
-| FileDiscoveryTests | 3 | Audio file discovery, recursive scan, hidden file exclusion |
-| LibraryIntegrationTests | 5 | SwiftData persistence for tracks, folders, settings |
 | PlaybackStateTests | 9 | State transitions, volume, mute, play/pause/stop |
+| QueueNavigationTests | 8 | Queue traversal, bounds, repeat-all wrapping |
+| SelectionAndReorderTests | 8 | Multi-select removal, reorder, shuffle queue sync |
+| AudioEngineTests | 7 | Initial state, volume, mute, invalid file handling |
+| DropHandlingTests | 6 | Drag-and-drop indexing, duplicates, queue append |
+| LibraryIntegrationTests | 6 | SwiftData persistence for tracks, folders, settings |
+| RepeatModeTests | 6 | Mode cycling, labels, system images |
+| OldSchoolPlayerUITests | 6 | App launch, window title, transport controls, UI elements |
+| ShuffleTests | 5 | Shuffle correctness, element preservation, edge cases |
+| FileDiscoveryTests | 3 | Audio file discovery, recursive scan, hidden file exclusion |
 
 ## Known Limitations
 
@@ -110,13 +144,11 @@ The test suite includes 60 tests across 9 test classes:
 - **No gapless playback**: Tracks have a brief silence between them since AVAudioPlayer loads files sequentially.
 - **No equalizer**: Audio processing is limited to volume control — no EQ, crossfade, or DSP effects.
 - **Single window**: The player uses a fixed-size window. No mini-mode or detachable panels.
-- **No drag-and-drop**: Folders must be added via the file picker (NSOpenPanel). Drag-and-drop of files/folders is not implemented.
 - **No playlist support**: The app manages a single library. M3U/PLS playlist import/export is not supported.
 - **Security-scoped bookmarks**: Folder access relies on bookmark data. If bookmarks become stale (e.g., after moving folders), folders need to be re-added.
 
 ## Future Improvements
 
-- Drag-and-drop folder/file import
 - Playlist management (create, save, load M3U/PLS)
 - Mini player mode
 - Keyboard shortcuts for all transport controls
