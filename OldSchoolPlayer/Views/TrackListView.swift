@@ -45,8 +45,25 @@ struct TrackListContent: View {
         }
         .contextMenu(forSelectionType: String.self) { selectedPaths in
             if !selectedPaths.isEmpty {
+                Button("Play") {
+                    if let firstPath = selectedPaths.first,
+                       let track = library.filteredTracks.first(where: { $0.filePath == firstPath }) {
+                        library.playTrack(track)
+                    }
+                }
+
+                Divider()
+
                 Button("Remove from Playlist") {
                     library.removeSelectedTracks()
+                }
+
+                Divider()
+
+                Button("Show in Finder") {
+                    if let firstPath = selectedPaths.first {
+                        NSWorkspace.shared.selectFile(firstPath, inFileViewerRootedAtPath: "")
+                    }
                 }
             }
         } primaryAction: { selectedPaths in
