@@ -67,7 +67,8 @@ final class LibraryViewModel {
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = Track.supportedContentTypes
+        // Don't set allowedContentTypes — it prevents selecting directories
+        // with non-ASCII (e.g. Cyrillic) names. Files are filtered after selection.
         panel.message = "Select music folder(s) or file(s) to add"
         panel.prompt = "Add"
 
@@ -82,7 +83,7 @@ final class LibraryViewModel {
                 if fm.fileExists(atPath: url.path, isDirectory: &isDir) {
                     if isDir.boolValue {
                         folderURLs.append(url)
-                    } else {
+                    } else if Track.isSupported(url: url) {
                         fileURLs.append(url)
                     }
                 }
