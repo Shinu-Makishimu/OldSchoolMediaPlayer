@@ -115,6 +115,7 @@ final class LibraryViewModel {
         Task { @MainActor in
             await libraryService.rescanAllFolders(context: modelContext)
             libraryService.verifyTracks(context: modelContext)
+            libraryService.reapplyEncodingFix(context: modelContext)
             refreshData()
         }
     }
