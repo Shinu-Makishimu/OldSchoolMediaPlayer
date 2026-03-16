@@ -64,16 +64,37 @@ final class LibraryViewModel {
     func addFolder() {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
-        panel.canChooseFiles = false
+        panel.canChooseFiles = true
         panel.allowsMultipleSelection = true
-        panel.message = "Select music folder(s) to add to your library"
-        panel.prompt = "Add Folder"
+        panel.allowedContentTypes = Track.supportedContentTypes
+        panel.message = "Select music folder(s) or file(s) to add"
+        panel.prompt = "Add"
 
         guard panel.runModal() == .OK else { return }
 
         Task { @MainActor in
+            var folderURLs: [URL] = []
+            var fileURLs: [URL] = []
+            let fm = FileManager.default
             for url in panel.urls {
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: url.path, isDirectory: &isDir) {
+                    if isDir.boolValue {
+                        folderURLs.append(url)
+                    } else {
+                        fileURLs.append(url)
+                    }
+                }
+            }
+            for url in folderURLs {
                 await addFolderAt(url: url)
+            }
+            if !fileURLs.isEmpty {
+                await libraryService.indexFiles(at: fileURLs, context: modelContext)
+                refreshData()
+                playerViewModel.appendToQueue(tracks: filteredTracks.filter { track in
+                    fileURLs.contains(where: { $0.path == track.filePath })
+                })
             }
         }
     }
@@ -224,7 +245,6 @@ final class LibraryViewModel {
     /// Folders are scanned recursively; individual audio files are indexed directly.
     /// All newly added tracks are appended to the current playback queue.
     func handleDrop(urls: [URL]) {
-        var folderURLs: [URL] = []
         var fileURLs: [URL] = []
 
         let fm = FileManager.default
@@ -232,26 +252,22 @@ final class LibraryViewModel {
             var isDir: ObjCBool = false
             if fm.fileExists(atPath: url.path, isDirectory: &isDir) {
                 if isDir.boolValue {
-                    folderURLs.append(url)
+                    // Recursively discover audio files in folders
+                    let discovered = libraryService.discoverAudioFiles(in: url)
+                    fileURLs.append(contentsOf: discovered)
                 } else if Track.isSupported(url: url) {
                     fileURLs.append(url)
                 }
             }
         }
 
-        guard !folderURLs.isEmpty || !fileURLs.isEmpty else { return }
+        guard !fileURLs.isEmpty else { return }
 
         Task { @MainActor in
             let cutoffDate = Date()
 
-            for folderURL in folderURLs {
-                await addFolderAt(url: folderURL)
-            }
-
-            if !fileURLs.isEmpty {
-                await libraryService.indexFiles(at: fileURLs, context: modelContext)
-                refreshData()
-            }
+            await libraryService.indexFiles(at: fileURLs, context: modelContext)
+            refreshData()
 
             // Find tracks added during this drop and append to queue
             let newTrackDescriptor = FetchDescriptor<Track>(
