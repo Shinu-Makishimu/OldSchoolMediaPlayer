@@ -43,8 +43,11 @@ jobs:
           # Verify .app exists
           test -d "$APP_PATH" || { echo "ERROR: .app not found at $APP_PATH"; exit 1; }
 
-          # Create ZIP
+          # Create ZIP of .app
           ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" dist/OldSchoolPlayer-macOS.zip
+
+          # Create .app tar.gz
+          tar -czf dist/OldSchoolPlayer.app.tar.gz -C "build/Build/Products/Release" OldSchoolPlayer.app
 
           # Create DMG
           create-dmg \
@@ -75,4 +78,5 @@ jobs:
           files: |
             dist/OldSchoolPlayer-macOS.zip
             dist/OldSchoolPlayer-macOS.dmg
+            dist/OldSchoolPlayer.app.tar.gz
           generate_release_notes: true
