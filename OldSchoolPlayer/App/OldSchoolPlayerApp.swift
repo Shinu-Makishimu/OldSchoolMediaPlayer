@@ -63,6 +63,7 @@ struct OldSchoolPlayerApp: App {
         }
         .defaultSize(width: Self.isTesting ? 1 : 480, height: Self.isTesting ? 1 : 640)
         .windowResizability(.contentSize)
+        .windowStyle(.hiddenTitleBar)
 
         Settings {
             Group {
