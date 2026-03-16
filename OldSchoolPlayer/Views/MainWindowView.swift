@@ -48,6 +48,21 @@ struct MainWindowView: View {
         .onAppear {
             player.restoreLastPlayed()
         }
+        .alert(
+            "File Not Available",
+            isPresented: Binding(
+                get: { player.playbackError != nil },
+                set: { if !$0 { player.playbackError = nil } }
+            )
+        ) {
+            Button("OK") {
+                player.playbackError = nil
+            }
+        } message: {
+            if let error = player.playbackError {
+                Text(error)
+            }
+        }
     }
 
     private func handleDropProviders(_ providers: [NSItemProvider]) {
