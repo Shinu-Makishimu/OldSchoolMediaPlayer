@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-release:
+    name: Build & Release
+    runs-on: macos-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          brew install xcodegen create-dmg
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build Release
+        run: |
+          xcodebuild \
+            -project OldSchoolPlayer.xcodeproj \
+            -scheme OldSchoolPlayer \
+            -configuration Release \
+            -derivedDataPath build \
+            build \
+            CODE_SIGN_IDENTITY="-" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package artifacts
+        run: |
+          mkdir -p dist
+          APP_PATH="build/Build/Products/Release/OldSchoolPlayer.app"
+
+          # Verify .app exists
+          test -d "$APP_PATH" || { echo "ERROR: .app not found at $APP_PATH"; exit 1; }
+
+          # Create ZIP
+          ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" dist/OldSchoolPlayer-macOS.zip
+
+          # Create DMG
+          create-dmg \
+            --volname "OldSchool Player" \
+            --volicon "$APP_PATH/Contents/Resources/AppIcon.icns" \
+            --window-pos 200 120 \
+            --window-size 600 400 \
+            --icon-size 100 \
+            --icon "OldSchoolPlayer.app" 150 185 \
+            --app-drop-link 450 185 \
+            --no-internet-enable \
+            dist/OldSchoolPlayer-macOS.dmg \
+            "$APP_PATH" \
+            || true
+          # create-dmg returns non-zero if icon is missing; fall back to simple dmg
+          if [ ! -f dist/OldSchoolPlayer-macOS.dmg ]; then
+            hdiutil create -volname "OldSchool Player" \
+              -srcfolder "$APP_PATH" \
+              -ov -format UDZO \
+              dist/OldSchoolPlayer-macOS.dmg
+          fi
+
+          ls -lh dist/
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/OldSchoolPlayer-macOS.zip
+            dist/OldSchoolPlayer-macOS.dmg
+          generate_release_notes: true
