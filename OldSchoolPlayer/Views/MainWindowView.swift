@@ -116,7 +116,7 @@ struct TitleBarView: View {
 
             Spacer()
 
-            Text("v1.7")
+            Text("v1.7.1")
                 .font(RetroTheme.smallFont)
                 .foregroundColor(RetroTheme.textSecondary)
                 .padding(.trailing, 8)
