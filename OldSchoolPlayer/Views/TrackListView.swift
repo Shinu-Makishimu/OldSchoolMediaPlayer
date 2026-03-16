@@ -5,41 +5,71 @@ struct TrackListView: View {
     @Environment(PlayerViewModel.self) private var player
 
     var body: some View {
-        @Bindable var lib = library
-
         VStack(spacing: 4) {
-            // Toolbar: search + actions
             TrackListToolbar()
-
-            // Column headers
             TrackListHeader()
 
-            // Track list
             if library.filteredTracks.isEmpty {
                 EmptyLibraryView()
             } else {
-                ScrollViewReader { proxy in
-                    List(library.filteredTracks, id: \.filePath) { track in
-                        TrackRow(track: track, isPlaying: track.filePath == player.currentTrack?.filePath)
-                            .id(track.filePath)
-                            .onTapGesture(count: 2) {
-                                library.playTrack(track)
-                            }
-                            .listRowBackground(
-                                track.filePath == player.currentTrack?.filePath
-                                    ? RetroTheme.selectionBackground
-                                    : Color.clear
-                            )
-                            .listRowSeparatorTint(RetroTheme.borderDark)
-                            .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
-                    }
-                    .listStyle(.plain)
-                    .scrollContentBackground(.hidden)
-                    .background(RetroTheme.displayBackground)
-                    .retroPanel(inset: true)
-                }
+                TrackListContent()
             }
         }
+    }
+}
+
+// MARK: - Track List Content
+
+struct TrackListContent: View {
+    @Environment(LibraryViewModel.self) private var library
+    @Environment(PlayerViewModel.self) private var player
+
+    var body: some View {
+        @Bindable var lib = library
+
+        trackList(selection: $lib.selectedTrackPaths)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(RetroTheme.displayBackground)
+            .retroPanel(inset: true)
+    }
+
+    private func trackList(selection: Binding<Set<String>>) -> some View {
+        List(selection: selection) {
+            ForEach(library.filteredTracks, id: \.filePath) { track in
+                trackRow(for: track)
+            }
+            .onMove { source, destination in
+                library.moveTracks(fromOffsets: source, toOffset: destination)
+            }
+        }
+        .contextMenu(forSelectionType: String.self) { selectedPaths in
+            if !selectedPaths.isEmpty {
+                Button("Remove from Playlist") {
+                    library.removeSelectedTracks()
+                }
+            }
+        } primaryAction: { selectedPaths in
+            if let firstPath = selectedPaths.first,
+               let track = library.filteredTracks.first(where: { $0.filePath == firstPath }) {
+                library.playTrack(track)
+            }
+        }
+        .onDeleteCommand {
+            library.removeSelectedTracks()
+        }
+        .onCommand(#selector(NSResponder.selectAll(_:))) {
+            library.selectAll()
+        }
+    }
+
+    private func trackRow(for track: Track) -> some View {
+        let isPlaying = track.filePath == player.currentTrack?.filePath
+        return TrackRow(track: track, isPlaying: isPlaying)
+            .id(track.filePath)
+            .listRowBackground(isPlaying ? RetroTheme.selectionBackground : Color.clear)
+            .listRowSeparatorTint(RetroTheme.borderDark)
+            .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
     }
 }
 

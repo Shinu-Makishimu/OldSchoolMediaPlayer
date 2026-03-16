@@ -69,6 +69,7 @@ enum SortField: String, CaseIterable {
     case album
     case duration
     case trackNumber
+    case custom
 
     var label: String {
         switch self {
@@ -77,6 +78,7 @@ enum SortField: String, CaseIterable {
         case .album: return "Album"
         case .duration: return "Duration"
         case .trackNumber: return "Track #"
+        case .custom: return "Custom"
         }
     }
 }

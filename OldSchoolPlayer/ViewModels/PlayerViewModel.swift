@@ -89,6 +89,48 @@ final class PlayerViewModel {
         Logger.log("Appended \(tracks.count) tracks to queue")
     }
 
+    /// Removes tracks with the given file paths from the queue.
+    /// If the currently playing track is removed, stops playback.
+    func removeTracks(filePaths: Set<String>) {
+        guard !filePaths.isEmpty else { return }
+
+        let currentFilePath = currentTrack?.filePath
+        let wasPlayingRemoved = currentFilePath.map { filePaths.contains($0) } ?? false
+
+        queue.removeAll { filePaths.contains($0.filePath) }
+        shuffledQueue.removeAll { filePaths.contains($0.filePath) }
+
+        if wasPlayingRemoved {
+            stop()
+            currentTrack = nil
+            currentIndex = -1
+        } else if let currentFilePath {
+            currentIndex = effectiveQueue.firstIndex(where: { $0.filePath == currentFilePath }) ?? -1
+        }
+
+        Logger.log("Removed \(filePaths.count) tracks from queue. Queue size: \(queue.count)")
+    }
+
+    /// Moves tracks within the queue from source indices to a destination index.
+    func moveTracksInQueue(fromOffsets source: IndexSet, toOffset destination: Int) {
+        let currentFilePath = currentTrack?.filePath
+        queue.move(fromOffsets: source, toOffset: destination)
+        if let currentFilePath {
+            currentIndex = queue.firstIndex(where: { $0.filePath == currentFilePath }) ?? -1
+        }
+        Logger.log("Reordered queue tracks")
+    }
+
+    /// Replaces the queue order with the given track list, preserving currentIndex.
+    func reorderQueue(to newOrder: [Track]) {
+        let currentFilePath = currentTrack?.filePath
+        queue = newOrder
+        if let currentFilePath {
+            currentIndex = queue.firstIndex(where: { $0.filePath == currentFilePath }) ?? -1
+        }
+        Logger.log("Queue reordered to match view")
+    }
+
     func playTrack(_ track: Track) {
         guard track.fileExists else {
             Logger.log("Track file missing: \(track.filePath)", level: .warning)
