@@ -47,6 +47,34 @@ final class LibraryService {
         Logger.log("Scanned folder \(url.lastPathComponent): \(audioFiles.count) tracks")
     }
 
+    // MARK: - Individual File Indexing
+
+    /// Indexes individual audio files (e.g. from drag-and-drop).
+    /// Returns the number of newly indexed tracks.
+    @MainActor
+    @discardableResult
+    func indexFiles(at urls: [URL], context: ModelContext) async -> Int {
+        isScanning = true
+        scanProgress = "Indexing \(urls.count) file(s)..."
+
+        var indexedCount = 0
+        for (index, fileURL) in urls.enumerated() {
+            guard Track.isSupported(url: fileURL) else { continue }
+            if index % 50 == 0 {
+                scanProgress = "Indexing \(index + 1)/\(urls.count)..."
+            }
+            let folderPath = fileURL.deletingLastPathComponent().path
+            await indexTrack(at: fileURL, folderPath: folderPath, context: context)
+            indexedCount += 1
+        }
+
+        try? context.save()
+        scanProgress = "Done. Indexed \(indexedCount) file(s)."
+        isScanning = false
+        Logger.log("Indexed \(indexedCount) dropped files")
+        return indexedCount
+    }
+
     @MainActor
     func rescanAllFolders(context: ModelContext) async {
         isScanning = true

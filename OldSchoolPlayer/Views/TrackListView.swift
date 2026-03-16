@@ -254,7 +254,7 @@ struct EmptyLibraryView: View {
                 .font(RetroTheme.titleFont)
                 .foregroundColor(RetroTheme.textSecondary)
 
-            Text("Add a folder with music files to get started")
+            Text("Add a folder or drag files here to get started")
                 .font(RetroTheme.labelFont)
                 .foregroundColor(RetroTheme.textSecondary.opacity(0.7))
 
