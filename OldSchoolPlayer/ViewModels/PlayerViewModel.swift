@@ -7,6 +7,7 @@ final class PlayerViewModel {
     // MARK: - Public State
     private(set) var currentTrack: Track?
     private(set) var playbackState: PlaybackState = .stopped
+    var playbackError: String?
 
     var currentTime: TimeInterval { audioEngine.currentTime }
     var duration: TimeInterval { audioEngine.duration }
@@ -134,6 +135,7 @@ final class PlayerViewModel {
     func playTrack(_ track: Track) {
         guard track.fileExists else {
             Logger.log("Track file missing: \(track.filePath)", level: .warning)
+            playbackError = "File not found:\n\(track.displayTitle)\n\n\(track.filePath)"
             return
         }
         currentTrack = track
