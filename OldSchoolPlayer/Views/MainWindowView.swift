@@ -45,6 +45,7 @@ struct MainWindowView: View {
             return true
         }
         .frame(minWidth: 460, minHeight: 560)
+        .background(WindowConfigurator())
         .onAppear {
             player.restoreLastPlayed()
         }
@@ -86,8 +87,28 @@ struct MainWindowView: View {
 // MARK: - Title Bar
 
 struct TitleBarView: View {
+    @State private var isHoveringClose = false
+    @State private var isHoveringMinimize = false
+    @State private var isHoveringZoom = false
+
     var body: some View {
-        HStack {
+        HStack(spacing: 0) {
+            // Window control buttons
+            HStack(spacing: 6) {
+                WindowButton(color: Color(red: 0.9, green: 0.3, blue: 0.3), symbol: "xmark", isHovering: $isHoveringClose) {
+                    NSApplication.shared.keyWindow?.close()
+                }
+                WindowButton(color: Color(red: 0.9, green: 0.7, blue: 0.2), symbol: "minus", isHovering: $isHoveringMinimize) {
+                    NSApplication.shared.keyWindow?.miniaturize(nil)
+                }
+                WindowButton(color: Color(red: 0.3, green: 0.75, blue: 0.3), symbol: "arrow.up.left.and.arrow.down.right", isHovering: $isHoveringZoom) {
+                    NSApplication.shared.keyWindow?.zoom(nil)
+                }
+            }
+            .padding(.leading, 8)
+
+            Spacer()
+
             Text("OLDSCHOOL PLAYER")
                 .font(RetroTheme.titleFont)
                 .foregroundColor(RetroTheme.accentGreen)
@@ -95,12 +116,13 @@ struct TitleBarView: View {
 
             Spacer()
 
-            Text("v1.1")
+            Text("v1.2")
                 .font(RetroTheme.smallFont)
                 .foregroundColor(RetroTheme.textSecondary)
+                .padding(.trailing, 8)
         }
-        .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .background(WindowDragArea())
         .background(
             LinearGradient(
                 colors: [
@@ -119,6 +141,68 @@ struct TitleBarView: View {
             alignment: .bottom
         )
     }
+}
+
+struct WindowButton: View {
+    let color: Color
+    let symbol: String
+    @Binding var isHovering: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(color)
+                    .frame(width: 12, height: 12)
+                if isHovering {
+                    Image(systemName: symbol)
+                        .font(.system(size: 6, weight: .bold))
+                        .foregroundColor(.black.opacity(0.7))
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            isHovering = hovering
+        }
+    }
+}
+
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = DraggableView()
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+final class DraggableView: NSView {
+    override public func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
+}
+
+struct WindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.standardWindowButton(.closeButton)?.isHidden = true
+            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            window.standardWindowButton(.zoomButton)?.isHidden = true
+            window.isMovableByWindowBackground = true
+            window.styleMask.insert(.fullSizeContentView)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 // MARK: - Player Display (Now Playing + Seek + Volume)
