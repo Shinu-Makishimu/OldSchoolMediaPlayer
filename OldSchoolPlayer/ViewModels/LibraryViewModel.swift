@@ -70,12 +70,14 @@ final class LibraryViewModel {
 
         guard panel.runModal() == .OK else { return }
 
-        for url in panel.urls {
-            addFolderAt(url: url)
+        Task { @MainActor in
+            for url in panel.urls {
+                await addFolderAt(url: url)
+            }
         }
     }
 
-    func addFolderAt(url: URL) {
+    func addFolderAt(url: URL) async {
         let path = url.path
         let descriptor = FetchDescriptor<MusicFolder>(
             predicate: #Predicate { $0.path == path }
@@ -99,10 +101,8 @@ final class LibraryViewModel {
         modelContext.insert(folder)
         try? modelContext.save()
 
-        Task { @MainActor in
-            await libraryService.scanFolder(at: url, context: modelContext)
-            refreshData()
-        }
+        await libraryService.scanFolder(at: url, context: modelContext)
+        refreshData()
     }
 
     func removeFolder(_ folder: MusicFolder) {
@@ -177,6 +177,53 @@ final class LibraryViewModel {
     func playAll() {
         guard !filteredTracks.isEmpty else { return }
         playerViewModel.setQueue(tracks: filteredTracks, startingAt: 0)
+    }
+
+    // MARK: - Drag & Drop
+
+    /// Handles URLs dropped onto the main window.
+    /// Folders are scanned recursively; individual audio files are indexed directly.
+    /// All newly added tracks are appended to the current playback queue.
+    func handleDrop(urls: [URL]) {
+        var folderURLs: [URL] = []
+        var fileURLs: [URL] = []
+
+        let fm = FileManager.default
+        for url in urls {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir) {
+                if isDir.boolValue {
+                    folderURLs.append(url)
+                } else if Track.isSupported(url: url) {
+                    fileURLs.append(url)
+                }
+            }
+        }
+
+        guard !folderURLs.isEmpty || !fileURLs.isEmpty else { return }
+
+        Task { @MainActor in
+            let cutoffDate = Date()
+
+            for folderURL in folderURLs {
+                await addFolderAt(url: folderURL)
+            }
+
+            if !fileURLs.isEmpty {
+                await libraryService.indexFiles(at: fileURLs, context: modelContext)
+                refreshData()
+            }
+
+            // Find tracks added during this drop and append to queue
+            let newTrackDescriptor = FetchDescriptor<Track>(
+                predicate: #Predicate { $0.dateAdded >= cutoffDate },
+                sortBy: [SortDescriptor(\.dateAdded)]
+            )
+            if let newTracks = try? modelContext.fetch(newTrackDescriptor), !newTracks.isEmpty {
+                playerViewModel.appendToQueue(tracks: newTracks)
+                Logger.log("Drop complete: \(newTracks.count) tracks added to queue")
+            }
+        }
     }
 
     // MARK: - Settings Persistence

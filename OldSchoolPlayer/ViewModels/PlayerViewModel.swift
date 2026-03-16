@@ -79,6 +79,16 @@ final class PlayerViewModel {
         }
     }
 
+    /// Appends tracks to the end of the current queue without interrupting playback.
+    func appendToQueue(tracks: [Track]) {
+        guard !tracks.isEmpty else { return }
+        queue.append(contentsOf: tracks)
+        if isShuffleEnabled {
+            shuffledQueue.append(contentsOf: tracks.shuffled())
+        }
+        Logger.log("Appended \(tracks.count) tracks to queue")
+    }
+
     func playTrack(_ track: Track) {
         guard track.fileExists else {
             Logger.log("Track file missing: \(track.filePath)", level: .warning)

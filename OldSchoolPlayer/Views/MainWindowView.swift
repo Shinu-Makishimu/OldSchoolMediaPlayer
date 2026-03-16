@@ -1,8 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MainWindowView: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(LibraryViewModel.self) private var library
+    @State private var isDropTargeted = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,9 +34,36 @@ struct MainWindowView: View {
             StatusBarView()
         }
         .background(RetroTheme.panelBackground)
+        .overlay(
+            RoundedRectangle(cornerRadius: 2)
+                .strokeBorder(RetroTheme.accentGreen, lineWidth: 2)
+                .opacity(isDropTargeted ? 1 : 0)
+                .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
+        )
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            handleDropProviders(providers)
+            return true
+        }
         .frame(minWidth: 460, minHeight: 560)
         .onAppear {
             player.restoreLastPlayed()
+        }
+    }
+
+    private func handleDropProviders(_ providers: [NSItemProvider]) {
+        Task { @MainActor in
+            var urls: [URL] = []
+            for provider in providers {
+                if let data = try? await provider.loadItem(
+                    forTypeIdentifier: UTType.fileURL.identifier
+                ) as? Data,
+                   let url = URL(dataRepresentation: data, relativeTo: nil) {
+                    urls.append(url)
+                }
+            }
+            if !urls.isEmpty {
+                library.handleDrop(urls: urls)
+            }
         }
     }
 }
