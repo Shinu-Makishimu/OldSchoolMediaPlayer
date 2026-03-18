@@ -116,7 +116,7 @@ struct TitleBarView: View {
 
             Spacer()
 
-            Text("v1.7.1")
+            Text("v1.8")
                 .font(RetroTheme.smallFont)
                 .foregroundColor(RetroTheme.textSecondary)
                 .padding(.trailing, 8)
@@ -380,6 +380,7 @@ struct TransportControlsView: View {
 
 struct SpectrumVisualizerView: View {
     @Environment(PlayerViewModel.self) private var player
+    @Environment(LibraryViewModel.self) private var library
 
     private static let barCount = 16
     private static let maxBarHeight: CGFloat = 30
@@ -392,6 +393,22 @@ struct SpectrumVisualizerView: View {
             return 1.0 - offset * 0.3
         }
     }()
+
+    // Override patterns — encoded as relative bar heights (0.0–1.0)
+    // 4 bars per glyph × 4 glyphs = 16 bars
+    // Glyph shapes: column-based encoding for block letters
+    private static let _glyphFrames: [[CGFloat]] = [
+        // Frame 0 — primary shape
+        [1, 0.6, 0.6, 1,  1, 0.5, 0.5, 1,  1, 0.5, 0.5, 1,  1, 0.4, 0.4, 1],
+        // Frame 1 — pulse variation
+        [0.9, 0.7, 0.7, 0.9,  0.9, 0.6, 0.6, 0.9,  0.9, 0.6, 0.6, 0.9,  0.9, 0.5, 0.5, 0.9],
+        // Frame 2 — energy burst
+        [1, 0.5, 0.5, 1,  1, 0.4, 0.4, 1,  1, 0.4, 0.4, 1,  1, 0.3, 0.3, 1],
+        // Frame 3 — breathing
+        [0.8, 0.65, 0.65, 0.8,  0.8, 0.55, 0.55, 0.8,  0.8, 0.55, 0.55, 0.8,  0.8, 0.45, 0.45, 0.8],
+    ]
+    @State private var _frameIndex = 0
+    @State private var _overrideTimer: Timer?
 
     @State private var barHeights: [CGFloat] = Array(repeating: 0, count: barCount)
     @State private var peakHeights: [CGFloat] = Array(repeating: 0, count: barCount)
@@ -417,17 +434,65 @@ struct SpectrumVisualizerView: View {
         .padding(.vertical, 2)
         .retroPanel(inset: true)
         .onChange(of: player.audioLevel) { _, newLevel in
-            updateBars(level: newLevel)
+            if !library.inputSequenceActive {
+                updateBars(level: newLevel)
+            }
         }
         .onChange(of: player.playbackState) { _, newState in
-            if newState == .stopped {
+            if newState == .stopped && !library.inputSequenceActive {
                 withAnimation(.easeOut(duration: 0.3)) {
                     barHeights = Array(repeating: 0, count: Self.barCount)
                     peakHeights = Array(repeating: 0, count: Self.barCount)
                 }
             }
         }
+        .onChange(of: library.inputSequenceActive) { _, active in
+            if active {
+                startOverrideAnimation()
+            } else {
+                stopOverrideAnimation()
+            }
+        }
     }
+
+    // MARK: - Override Animation
+
+    private func startOverrideAnimation() {
+        _frameIndex = 0
+        applyOverrideFrame()
+        _overrideTimer = Timer.scheduledTimer(withTimeInterval: 0.18, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                _frameIndex = (_frameIndex + 1) % Self._glyphFrames.count
+                applyOverrideFrame()
+            }
+        }
+    }
+
+    private func stopOverrideAnimation() {
+        _overrideTimer?.invalidate()
+        _overrideTimer = nil
+        withAnimation(.easeOut(duration: 0.3)) {
+            barHeights = Array(repeating: 0, count: Self.barCount)
+            peakHeights = Array(repeating: 0, count: Self.barCount)
+        }
+    }
+
+    private func applyOverrideFrame() {
+        let frame = Self._glyphFrames[_frameIndex]
+        var newBars = [CGFloat](repeating: 0, count: Self.barCount)
+        var newPeaks = [CGFloat](repeating: 0, count: Self.barCount)
+        for i in 0..<Self.barCount {
+            let jitter = CGFloat.random(in: -0.03...0.03)
+            newBars[i] = (frame[i] + jitter) * Self.maxBarHeight
+            newPeaks[i] = frame[i] * Self.maxBarHeight
+        }
+        withAnimation(.easeOut(duration: 0.12)) {
+            barHeights = newBars
+            peakHeights = newPeaks
+        }
+    }
+
+    // MARK: - Normal Bars
 
     private func updateBars(level: Float) {
         guard player.playbackState == .playing else { return }

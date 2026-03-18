@@ -176,6 +176,17 @@ final class LibraryViewModel {
         }
     }
 
+    // MARK: - Input Sequence
+
+    /// Checks if current input matches a predefined control sequence
+    private static let _seq: [UInt8] = [73, 68, 68, 81, 68]
+    var inputSequenceActive: Bool {
+        guard searchText.count == Self._seq.count else { return false }
+        return searchText.uppercased().unicodeScalars.enumerated().allSatisfy {
+            $0.element.value == UInt32(Self._seq[$0.offset])
+        }
+    }
+
     // MARK: - Filtering
 
     private func applyFilters() {
