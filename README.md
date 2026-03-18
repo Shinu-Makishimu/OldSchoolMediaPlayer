@@ -102,8 +102,8 @@ cp -R build/Build/Products/Release/OldSchoolPlayer.app /Applications/
 Releases are automated via GitHub Actions. To create a new release:
 
 ```bash
-git tag v1.6.0
-git push origin v1.6.0
+git tag v1.8.0
+git push origin v1.8.0
 ```
 
 The workflow builds a Release configuration, then packages and uploads three artifacts to the GitHub Release page:
@@ -120,21 +120,21 @@ xcodebuild test -project OldSchoolPlayer.xcodeproj \
   -only-testing:OldSchoolPlayerTests
 ```
 
-The test suite includes 90 tests across 13 test classes:
+The test suite includes 99 tests across 13 test classes:
 
 | Test Class | Tests | Coverage |
 |---|---|---|
-| SortingTests | 15 | Display fallbacks, formatting, supported formats, sort order |
+| SortingTests | 16 | Display fallbacks, formatting, supported formats, sort order |
 | EncodingFixTests | 12 | Cyrillic mojibake detection and repair, edge cases |
 | FilteringTests | 9 | Search by title/artist/album/filename, case insensitivity |
 | PlaybackStateTests | 9 | State transitions, volume, mute, play/pause/stop |
-| QueueNavigationTests | 8 | Queue traversal, bounds, repeat-all wrapping |
 | SelectionAndReorderTests | 8 | Multi-select removal, reorder, shuffle queue sync |
 | AudioEngineTests | 7 | Initial state, volume, mute, invalid file handling |
+| QueueNavigationTests | 7 | Queue traversal, bounds, repeat-all wrapping |
 | DropHandlingTests | 6 | Drag-and-drop indexing, duplicates, queue append |
-| LibraryIntegrationTests | 6 | SwiftData persistence for tracks, folders, settings |
 | RepeatModeTests | 6 | Mode cycling, labels, system images |
 | OldSchoolPlayerUITests | 6 | App launch, window title, transport controls, UI elements |
+| LibraryIntegrationTests | 5 | SwiftData persistence for tracks, folders, settings |
 | ShuffleTests | 5 | Shuffle correctness, element preservation, edge cases |
 | FileDiscoveryTests | 3 | Audio file discovery, recursive scan, hidden file exclusion |
 
@@ -147,13 +147,17 @@ The test suite includes 90 tests across 13 test classes:
 - **No playlist support**: The app manages a single library. M3U/PLS playlist import/export is not supported.
 - **Security-scoped bookmarks**: Folder access relies on bookmark data. If bookmarks become stale (e.g., after moving folders), folders need to be re-added.
 
-## Future Improvements
+## Planned Features
 
-- Playlist management (create, save, load M3U/PLS)
+- **Logs button** — in-app log viewer for debugging and diagnostics
+- **Multiple visualizations** — switchable visualizer modes beyond the spectrum analyzer
+- **Bottom search bar** — move search field to the bottom of the playlist for better UX
+- **Playlist tabs** — multiple playlists as tabs, create/switch/rename
+- **Track switching performance** — reduce latency when switching between tracks
+- Playlist import/export (M3U/PLS)
 - Mini player mode
 - Keyboard shortcuts for all transport controls
 - Gapless playback via AVAudioEngine
-- Equalizer / audio effects
 - Album art display
 - Media key (play/pause/next/prev) support via MPNowPlayingInfoCenter
 - Menu bar integration
