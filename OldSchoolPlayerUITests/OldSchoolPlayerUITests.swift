@@ -50,4 +50,24 @@ final class OldSchoolPlayerUITests: XCTestCase {
         let searchField = app.textFields.firstMatch
         XCTAssertTrue(searchField.waitForExistence(timeout: 5), "Search field should exist")
     }
+
+    func testDraggingSliderDoesNotMoveWindow() throws {
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 5), "Main window should exist")
+
+        let slider = app.otherElements["volume-slider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5), "Volume slider should exist")
+
+        let initialFrame = window.frame
+        let start = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+        let end = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+
+        start.press(forDuration: 0.1, thenDragTo: end)
+
+        let finalFrame = window.frame
+        let tolerance: CGFloat = 1.0
+
+        XCTAssertEqual(finalFrame.origin.x, initialFrame.origin.x, accuracy: tolerance, "Window X should not move when dragging slider")
+        XCTAssertEqual(finalFrame.origin.y, initialFrame.origin.y, accuracy: tolerance, "Window Y should not move when dragging slider")
+    }
 }

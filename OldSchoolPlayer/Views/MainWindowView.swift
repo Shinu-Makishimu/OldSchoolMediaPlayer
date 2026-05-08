@@ -196,7 +196,7 @@ struct WindowConfigurator: NSViewRepresentable {
             window.standardWindowButton(.closeButton)?.isHidden = true
             window.standardWindowButton(.miniaturizeButton)?.isHidden = true
             window.standardWindowButton(.zoomButton)?.isHidden = true
-            window.isMovableByWindowBackground = true
+            window.isMovableByWindowBackground = false
             window.styleMask.insert(.fullSizeContentView)
         }
         return view
@@ -259,6 +259,7 @@ struct PlayerDisplayView: View {
                     trackHeight: 8,
                     thumbSize: 14
                 )
+                .accessibilityIdentifier("seek-slider")
             }
             .padding(.horizontal, 2)
 
@@ -284,6 +285,7 @@ struct PlayerDisplayView: View {
                         trackHeight: 4,
                         thumbSize: 10
                     )
+                    .accessibilityIdentifier("volume-slider")
                     .frame(width: 80)
 
                     Text("\(Int(player.volume * 100))%")
