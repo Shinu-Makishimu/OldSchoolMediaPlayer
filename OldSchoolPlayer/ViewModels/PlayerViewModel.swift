@@ -144,7 +144,7 @@ final class PlayerViewModel {
         audioEngine.loadAndPlay(url: track.fileURL)
         playbackState = .playing
         playbackHistory.append(track)
-        saveLastPlayed()
+        savePlaybackStateForRelaunch()
     }
 
     // MARK: - Playback Controls
@@ -153,6 +153,7 @@ final class PlayerViewModel {
         if playbackState == .paused {
             audioEngine.play()
             playbackState = .playing
+            savePlaybackStateForRelaunch()
         } else if playbackState == .stopped, let track = currentTrack {
             playTrack(track)
         }
@@ -161,6 +162,7 @@ final class PlayerViewModel {
     func pause() {
         audioEngine.pause()
         playbackState = .paused
+        savePlaybackStateForRelaunch()
     }
 
     func togglePlayPause() {
@@ -175,6 +177,7 @@ final class PlayerViewModel {
     }
 
     func stop() {
+        saveStoppedPlaybackStateForRelaunch()
         audioEngine.stop()
         playbackState = .stopped
     }
@@ -229,10 +232,12 @@ final class PlayerViewModel {
 
     func seek(to time: TimeInterval) {
         audioEngine.seek(to: time)
+        savePlaybackStateForRelaunch()
     }
 
     func seek(fraction: Double) {
         audioEngine.seek(fraction: fraction)
+        savePlaybackStateForRelaunch()
     }
 
     func toggleShuffle() {
@@ -314,11 +319,22 @@ final class PlayerViewModel {
         try? modelContext.save()
     }
 
-    private func saveLastPlayed() {
+    private func savePlaybackStateForRelaunch() {
         let settings = getOrCreateSettings()
         settings.lastPlayedTrackPath = currentTrack?.filePath
         settings.lastPlaybackPosition = currentTime
         try? modelContext.save()
+    }
+
+    private func saveStoppedPlaybackStateForRelaunch() {
+        let settings = getOrCreateSettings()
+        settings.lastPlayedTrackPath = currentTrack?.filePath
+        settings.lastPlaybackPosition = 0
+        try? modelContext.save()
+    }
+
+    func persistPlaybackStateForRelaunch() {
+        savePlaybackStateForRelaunch()
     }
 
     func restoreLastPlayed() {
@@ -330,7 +346,11 @@ final class PlayerViewModel {
         )
         if let track = try? modelContext.fetch(trackDescriptor).first {
             currentTrack = track
-            // Don't auto-play, just load the reference
+            audioEngine.load(url: track.fileURL, autoplay: false)
+            if settings.lastPlaybackPosition > 0 {
+                audioEngine.seek(to: settings.lastPlaybackPosition)
+            }
+            playbackState = .paused
         }
     }
 

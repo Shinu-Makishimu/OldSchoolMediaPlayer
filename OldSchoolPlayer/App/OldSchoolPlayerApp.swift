@@ -3,6 +3,7 @@ import SwiftData
 
 @main
 struct OldSchoolPlayerApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     static let isTesting = NSClassFromString("XCTestCase") != nil
 
     let container: ModelContainer
@@ -58,6 +59,11 @@ struct OldSchoolPlayerApp: App {
                         .environment(playerViewModel)
                         .environment(libraryViewModel)
                         .modelContainer(container)
+                        .onChange(of: scenePhase) { _, newPhase in
+                            if newPhase == .inactive || newPhase == .background {
+                                playerViewModel.persistPlaybackStateForRelaunch()
+                            }
+                        }
                 }
             }
         }
