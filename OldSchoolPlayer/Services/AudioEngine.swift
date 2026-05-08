@@ -51,6 +51,10 @@ final class AudioEngine {
     // MARK: - Playback Controls
 
     func loadAndPlay(url: URL) {
+        load(url: url, autoplay: true)
+    }
+
+    func load(url: URL, autoplay: Bool) {
         stop()
 
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -66,10 +70,17 @@ final class AudioEngine {
             player?.delegate = delegateProxy
             duration = player?.duration ?? 0
             currentTrackPath = url.path
-            player?.play()
-            playbackState = .playing
-            startProgressTimer()
-            Logger.log("Playing: \(url.lastPathComponent)")
+            if autoplay {
+                player?.play()
+                playbackState = .playing
+                startProgressTimer()
+                Logger.log("Playing: \(url.lastPathComponent)")
+            } else {
+                playbackState = .paused
+                currentTime = 0
+                audioLevel = -160
+                Logger.log("Loaded track: \(url.lastPathComponent)")
+            }
         } catch {
             Logger.log("Failed to load audio: \(error.localizedDescription)", level: .error)
             playbackState = .stopped
