@@ -1,10 +1,12 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import AppKit
 
 struct MainWindowView: View {
     @Environment(PlayerViewModel.self) private var player
     @Environment(LibraryViewModel.self) private var library
     @State private var isDropTargeted = false
+    @State private var keyMonitor: Any?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +50,10 @@ struct MainWindowView: View {
         .background(WindowConfigurator())
         .onAppear {
             player.restoreLastPlayed()
+            installKeyMonitorIfNeeded()
+        }
+        .onDisappear {
+            removeKeyMonitor()
         }
         .alert(
             "File Not Available",
@@ -81,6 +87,78 @@ struct MainWindowView: View {
                 library.handleDrop(urls: urls)
             }
         }
+    }
+
+    private func installKeyMonitorIfNeeded() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .systemDefined]) { event in
+            switch event.type {
+            case .keyDown:
+                if shouldIgnoreKeyDownTransportShortcut(for: event) {
+                    return event
+                }
+                switch event.keyCode {
+                case 98:
+                    player.previous()
+                    return nil
+                case 100:
+                    player.togglePlayPause()
+                    return nil
+                case 101:
+                    player.next()
+                    return nil
+                case 49:
+                    player.togglePlayPause()
+                    return nil
+                default:
+                    return event
+                }
+
+            case .systemDefined:
+                guard event.subtype.rawValue == 8 else { return event } // media key event
+                let data = UInt32(bitPattern: Int32(event.data1))
+                let keyType = Int((data & 0xFFFF0000) >> 16)
+                let keyFlags = Int(data & 0x0000FFFF)
+                let keyState = (keyFlags & 0xFF00) >> 8
+                // Handle key press/repeat states and ignore key-up only.
+                guard keyState != 0x0B else { return event }
+
+                switch keyType {
+                case 16: // play/pause media key
+                    player.togglePlayPause()
+                    return nil
+                case 17, 19: // next or fast media key
+                    player.next()
+                    return nil
+                case 18, 20: // previous or rewind media key
+                    player.previous()
+                    return nil
+                default:
+                    return event
+                }
+
+            default:
+                return event
+            }
+        }
+    }
+
+    private func removeKeyMonitor() {
+        guard let keyMonitor else { return }
+        NSEvent.removeMonitor(keyMonitor)
+        self.keyMonitor = nil
+    }
+
+    private func shouldIgnoreKeyDownTransportShortcut(for event: NSEvent) -> Bool {
+        guard event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty else {
+            return true
+        }
+
+        // Avoid hijacking typing contexts (e.g. search field).
+        if let firstResponder = NSApp.keyWindow?.firstResponder, firstResponder is NSTextView {
+            return true
+        }
+        return false
     }
 }
 

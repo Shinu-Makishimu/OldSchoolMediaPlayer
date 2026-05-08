@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import AppKit
 
 @main
 struct OldSchoolPlayerApp: App {
@@ -70,6 +71,27 @@ struct OldSchoolPlayerApp: App {
         .defaultSize(width: Self.isTesting ? 1 : 480, height: Self.isTesting ? 1 : 640)
         .windowResizability(.contentSize)
         .windowStyle(.hiddenTitleBar)
+        .commands {
+            CommandMenu("Transport") {
+                Button("Previous Song") {
+                    playerViewModel.previous()
+                }
+                Button("Play/Pause") {
+                    playerViewModel.togglePlayPause()
+                }
+                .keyboardShortcut(.functionF8, modifiers: [])
+
+                Button("Play/Pause (Space)") {
+                    playerViewModel.togglePlayPause()
+                }
+                .keyboardShortcut(.space, modifiers: [])
+
+                Button("Next Song") {
+                    playerViewModel.next()
+                }
+                .keyboardShortcut(.functionF9, modifiers: [])
+            }
+        }
 
         Settings {
             Group {
@@ -83,4 +105,10 @@ struct OldSchoolPlayerApp: App {
             }
         }
     }
+}
+
+private extension KeyEquivalent {
+    static let functionF7 = KeyEquivalent(Character(UnicodeScalar(NSF7FunctionKey)!))
+    static let functionF8 = KeyEquivalent(Character(UnicodeScalar(NSF8FunctionKey)!))
+    static let functionF9 = KeyEquivalent(Character(UnicodeScalar(NSF9FunctionKey)!))
 }
